@@ -29,20 +29,16 @@ jobs:
         uses: actions/cache@v4
         with:
           path: C:\vcpkg\installed
-          key: vcpkg-x64-windows-static-rustdesk-v1
+          key: vcpkg-manifest-x64-windows-static-v3
 
-      - name: Installa vcpkg e librerie C++
+      - name: Installa vcpkg e dipendenze da vcpkg.json
         shell: pwsh
         run: |
           if (-not (Test-Path "C:\vcpkg\vcpkg.exe")) {
             git clone https://github.com/microsoft/vcpkg.git C:\vcpkg
             C:\vcpkg\bootstrap-vcpkg.bat -disableMetrics
           }
-          C:\vcpkg\vcpkg.exe install `
-            libyuv:x64-windows-static `
-            opus:x64-windows-static `
-            libvpx:x64-windows-static `
-            aom:x64-windows-static
+          C:\vcpkg\vcpkg.exe install --triplet x64-windows-static
 
       - name: Build release RustDesk
         shell: pwsh
