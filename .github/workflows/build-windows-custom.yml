@@ -9,19 +9,46 @@ jobs:
     env:
       RENDEZVOUS_SERVER: ${{ secrets.RENDEZVOUS_SERVER }}
       RS_PUB_KEY: ${{ secrets.RS_PUB_KEY }}
+      VCPKG_ROOT: C:\vcpkg
+      VCPKG_DEFAULT_TRIPLET: x64-windows-static
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository e submodule
+        uses: actions/checkout@v4
         with:
           submodules: recursive
+
       - name: Verifica secrets
         shell: pwsh
         run: |
           Write-Host "Host: $env:RENDEZVOUS_SERVER"
-          if ([string]::IsNullOrWhiteSpace($env:RS_PUB_KEY)) { throw "RS_PUB_KEY mancante" }
-      - name: Build release
+          if ([string]::IsNullOrWhiteSpace($env:RS_PUB_KEY)) {
+            throw "RS_PUB_KEY mancante"
+          }
+
+      - name: Ripristina cache vcpkg
+        uses: actions/cache@v4
+        with:
+          path: C:\vcpkg\installed
+          key: vcpkg-x64-windows-static-rustdesk-v1
+
+      - name: Installa vcpkg e librerie C++
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "C:\vcpkg\vcpkg.exe")) {
+            git clone https://github.com/microsoft/vcpkg.git C:\vcpkg
+            C:\vcpkg\bootstrap-vcpkg.bat -disableMetrics
+          }
+          C:\vcpkg\vcpkg.exe install `
+            libyuv:x64-windows-static `
+            opus:x64-windows-static `
+            libvpx:x64-windows-static `
+            aom:x64-windows-static
+
+      - name: Build release RustDesk
         shell: pwsh
         run: cargo build --release
-      - name: Carica artifact
+
+      - name: Carica artifact Windows
         uses: actions/upload-artifact@v4
         with:
           name: rustdesk-windows-custom
