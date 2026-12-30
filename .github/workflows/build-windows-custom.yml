@@ -11,6 +11,7 @@ jobs:
       RS_PUB_KEY: ${{ secrets.RS_PUB_KEY }}
       VCPKG_ROOT: C:\vcpkg
       VCPKG_DEFAULT_TRIPLET: x64-windows-static
+      BINDGEN_EXTRA_CLANG_ARGS: -IC:\vcpkg\installed\x64-windows-static\include
     steps:
       - name: Checkout repository e submodule
         uses: actions/checkout@v4
@@ -29,7 +30,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: C:\vcpkg\installed
-          key: vcpkg-manifest-x64-windows-static-v3
+          key: vcpkg-manifest-x64-windows-static-v4
 
       - name: Installa vcpkg e dipendenze da vcpkg.json
         shell: pwsh
@@ -39,6 +40,23 @@ jobs:
             C:\vcpkg\bootstrap-vcpkg.bat -disableMetrics
           }
           C:\vcpkg\vcpkg.exe install --triplet x64-windows-static
+
+      - name: Verifica e diagnostica header vpx e opus
+        shell: pwsh
+        run: |
+          $inc = "C:\vcpkg\installed\x64-windows-static\include"
+          $vpx = Test-Path "$inc\vpx\vp8.h"
+          $opus = Test-Path "$inc\opus\opus_multistream.h"
+          Write-Host "vp8.h: $vpx | opus_multistream.h: $opus"
+          if (-not ($vpx -and $opus)) {
+            Write-Host "--- Contenuto include ---"
+            Get-ChildItem $inc -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name
+            Write-Host "--- Ricerca header vp8/opus ---"
+            Get-ChildItem "C:\vcpkg\installed" -Recurse -Filter "*.h" -ErrorAction SilentlyContinue |
+              Where-Object { $_.Name -match "vp8|opus" } |
+              Select-Object -First 30 -ExpandProperty FullName
+            throw "Header mancanti in $inc"
+          }
 
       - name: Build release RustDesk
         shell: pwsh
