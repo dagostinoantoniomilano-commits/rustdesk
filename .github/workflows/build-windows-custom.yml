@@ -11,6 +11,8 @@ jobs:
       RS_PUB_KEY: ${{ secrets.RS_PUB_KEY }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - name: Verifica secrets
         shell: pwsh
         run: |
