@@ -26,22 +26,40 @@ jobs:
             throw "RS_PUB_KEY mancante"
           }
 
+      - name: Applica logo custom (se presente)
+        shell: pwsh
+        run: |
+          $src = "custom\logo.png"
+          if (-not (Test-Path $src)) {
+            Write-Host "Nessun custom/logo.png trovato: mantengo il logo originale del fork."
+            exit 0
+          }
+          $targets = Get-ChildItem -Path "res","src","flutter\assets" -Recurse -Include "*icon*.png","*logo*.png" -ErrorAction SilentlyContinue
+          foreach ($t in $targets) {
+            Copy-Item -Path $src -Destination $t.FullName -Force
+            Write-Host "Sostituito: $($t.FullName)"
+          }
+
       - name: Ripristina cache vcpkg
         uses: actions/cache@v4
         with:
           path: C:\vcpkg\installed
-          key: vcpkg-manifest-x64-windows-static-v4
+          key: vcpkg-classic-x64-windows-static-v1
 
-      - name: Installa vcpkg e dipendenze da vcpkg.json
+      - name: Installa vcpkg e librerie (classic mode)
         shell: pwsh
         run: |
           if (-not (Test-Path "C:\vcpkg\vcpkg.exe")) {
             git clone https://github.com/microsoft/vcpkg.git C:\vcpkg
             C:\vcpkg\bootstrap-vcpkg.bat -disableMetrics
           }
-          C:\vcpkg\vcpkg.exe install --triplet x64-windows-static
+          C:\vcpkg\vcpkg.exe install --classic `
+            libyuv:x64-windows-static `
+            libvpx:x64-windows-static `
+            opus:x64-windows-static `
+            aom:x64-windows-static
 
-      - name: Verifica e diagnostica header vpx e opus
+      - name: Verifica header vpx e opus
         shell: pwsh
         run: |
           $inc = "C:\vcpkg\installed\x64-windows-static\include"
@@ -49,12 +67,6 @@ jobs:
           $opus = Test-Path "$inc\opus\opus_multistream.h"
           Write-Host "vp8.h: $vpx | opus_multistream.h: $opus"
           if (-not ($vpx -and $opus)) {
-            Write-Host "--- Contenuto include ---"
-            Get-ChildItem $inc -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name
-            Write-Host "--- Ricerca header vp8/opus ---"
-            Get-ChildItem "C:\vcpkg\installed" -Recurse -Filter "*.h" -ErrorAction SilentlyContinue |
-              Where-Object { $_.Name -match "vp8|opus" } |
-              Select-Object -First 30 -ExpandProperty FullName
             throw "Header mancanti in $inc"
           }
 
