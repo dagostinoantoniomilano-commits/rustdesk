@@ -29,16 +29,59 @@ jobs:
       - name: Applica logo custom (se presente)
         shell: pwsh
         run: |
-          $src = "custom\logo.png"
-          if (-not (Test-Path $src)) {
-            Write-Host "Nessun custom/logo.png trovato: mantengo il logo originale del fork."
+          $branch = git rev-parse --abbrev-ref HEAD 2>$null
+          $sha = git rev-parse --short HEAD 2>$null
+          Write-Host "Branch: $branch | SHA: $sha"
+
+          $candidates = @(
+            "custom\logo.png",
+            "custom\logo.jpg",
+            "custom\logo.jpeg",
+            "assets\logo.png",
+            "logo.png"
+          )
+          $src = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+
+          if (-not $src -and (Test-Path "custom")) {
+            $src = Get-ChildItem -Path "custom" -Recurse -File -Include "*.png","*.jpg","*.jpeg","*.webp" -ErrorAction SilentlyContinue |
+              Select-Object -ExpandProperty FullName -First 1
+          }
+
+          if (-not $src) {
+            Write-Host "Nessun logo trovato. Root e custom/:"
+            Get-ChildItem -Force | Select-Object -ExpandProperty Name
+            if (Test-Path "custom") {
+              Get-ChildItem -Path "custom" -Recurse -Force | Select-Object -ExpandProperty FullName
+            }
             exit 0
           }
+
+          Write-Host "Logo trovato: $src"
           $targets = Get-ChildItem -Path "res","src","flutter\assets" -Recurse -Include "*icon*.png","*logo*.png" -ErrorAction SilentlyContinue
           foreach ($t in $targets) {
             Copy-Item -Path $src -Destination $t.FullName -Force
             Write-Host "Sostituito: $($t.FullName)"
           }
+
+      - name: Inietta server e chiave pubblica (se supportato dal fork)
+        shell: pwsh
+        run: |
+          $configRs = "src\config.rs"
+          if (-not (Test-Path $configRs)) {
+            Write-Host "src/config.rs non trovato: salto patch automatica (verifica come il fork legge RENDEZVOUS_SERVER)."
+            exit 0
+          }
+          $content = Get-Content $configRs -Raw
+          $hostVal = $env:RENDEZVOUS_SERVER
+          $keyVal = $env:RS_PUB_KEY
+          if ($content -match 'pub const RENDEZVOUS_SERVER') {
+            $content = $content -replace '(pub const RENDEZVOUS_SERVER[^=]*=\s*)"[^"]*"', "`$1`"$hostVal`""
+          }
+          if ($content -match 'pub const RS_PUB_KEY') {
+            $content = $content -replace '(pub const RS_PUB_KEY[^=]*=\s*)"[^"]*"', "`$1`"$keyVal`""
+          }
+          Set-Content -Path $configRs -Value $content -NoNewline
+          Write-Host "Controllo patch config.rs completato."
 
       - name: Ripristina cache vcpkg
         uses: actions/cache@v4
